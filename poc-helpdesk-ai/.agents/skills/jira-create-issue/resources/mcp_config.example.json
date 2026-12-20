@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "atlassian": {
+      "url": "https://mcp.atlassian.com/v1/mcp"
+    }
+  },
+  "_alternative_stdio_bridge": {
+    "atlassian": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/mcp"]
+    }
+  },
+  "_alternative_api_token": {
+    "mcp-atlassian": {
+      "command": "uvx",
+      "args": ["mcp-atlassian"],
+      "env": {
+        "JIRA_URL": "https://your-company.atlassian.net",
+        "JIRA_USERNAME": "<set in your own environment>",
+        "JIRA_API_TOKEN": "<set in your own environment, never commit>"
+      }
+    }
+  }
+}
