@@ -27,7 +27,7 @@ public class TicketServiceImpl implements TicketService {
                 .orElseThrow(()->new ResourceNotFoundException("Customer not exist with id " + request.customerId()));
         Ticket ticket = new Ticket(customer, request.subject(), request.description());
         final Ticket savedTicket = this.ticketRepository.save(ticket);
-        return mapper.toResponse(ticket);
+        return mapper.toResponse(savedTicket);
     }
 
     @Override
