@@ -2,9 +2,7 @@ package com.helpdesk.ai.entity;
 
 import com.helpdesk.ai.enums.TicketStatus;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -12,7 +10,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "tickets")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Setter
+@AllArgsConstructor
+@NoArgsConstructor
 public class Ticket {
 
     @Id

@@ -12,7 +12,7 @@ import java.util.UUID;
 @Table(name = "customers")
 @Getter
 @Setter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor
 public class Customer {
 
     @Id
