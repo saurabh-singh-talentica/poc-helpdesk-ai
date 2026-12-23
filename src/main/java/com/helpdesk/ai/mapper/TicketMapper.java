@@ -5,6 +5,7 @@ import com.helpdesk.ai.entity.Ticket;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+/** Maps {@link Ticket} entities to {@link TicketResponse} DTOs. */
 @Mapper(componentModel = "spring")
 public interface TicketMapper {
 

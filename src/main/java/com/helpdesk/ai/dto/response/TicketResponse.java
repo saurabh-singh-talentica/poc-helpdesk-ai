@@ -11,5 +11,9 @@ public record TicketResponse(
         String subject,
         String description,
         TicketStatus status,
-        Instant createdAt
+        Instant createdAt,
+        UUID assignedAgentId,
+        Instant updatedAt,
+        Long version
+
 ) {}
