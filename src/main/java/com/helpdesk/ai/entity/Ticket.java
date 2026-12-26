@@ -82,16 +82,11 @@ public class Ticket {
         }
 
         if (!this.status.canTicketTransitionTo(newStatus)) {
-            throw new ConflictException(
-                    "Invalid status transition from "
-                            + this.status + " to " + newStatus
-            );
+            throw new ConflictException("Invalid status transition from " + this.status + " to " + newStatus);
         }
 
         if (newStatus == TicketStatus.IN_PROGRESS && assignedAgent == null) {
-            throw new ConflictException(
-                    "Ticket must have an assigned agent"
-            );
+            throw new ConflictException("Ticket must have an assigned agent");
         }
 
         this.status = newStatus;

@@ -1,8 +1,11 @@
 package com.helpdesk.ai.exception;
 
+import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -38,6 +41,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflictException(ConflictException exception){
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,exception.getMessage());
+    }
+
+    @ExceptionHandler({
+            OptimisticLockingFailureException.class,
+            OptimisticLockException.class
+    })
+    public ProblemDetail handleOptimisticLock(Exception exception) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "Ticket was modified by another request. " + "Refresh the ticket and try again."
+        );
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "The requested operation conflicts with existing data " + "or a database constraint.");
     }
 
     /** Maps request validation failures to HTTP 400 with per-field errors. */

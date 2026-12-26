@@ -1,5 +1,6 @@
 package com.helpdesk.ai.service.impl;
 
+import com.helpdesk.ai.config.CacheNames;
 import com.helpdesk.ai.dto.TicketFilter;
 import com.helpdesk.ai.dto.request.AssignTicketRequest;
 import com.helpdesk.ai.dto.request.CreateTicketRequest;
@@ -12,16 +13,24 @@ import com.helpdesk.ai.entity.SupportAgent;
 import com.helpdesk.ai.entity.Ticket;
 import com.helpdesk.ai.entity.TicketHistory;
 import com.helpdesk.ai.enums.TicketSortBy;
+import com.helpdesk.ai.enums.TicketStatus;
 import com.helpdesk.ai.exception.BadRequestException;
+import com.helpdesk.ai.exception.ConflictException;
 import com.helpdesk.ai.exception.ResourceNotFoundException;
+import com.helpdesk.ai.mapper.TicketHistoryMapper;
 import com.helpdesk.ai.mapper.TicketMapper;
 import com.helpdesk.ai.repository.CustomerRepository;
 import com.helpdesk.ai.repository.SupportAgentRepository;
 import com.helpdesk.ai.repository.TicketHistoryRepository;
 import com.helpdesk.ai.repository.TicketRepository;
 import com.helpdesk.ai.service.TicketService;
+import com.helpdesk.ai.utils.PaginationUtils;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +50,7 @@ public class TicketServiceImpl implements TicketService {
     private final SupportAgentRepository supportAgentRepository;
     private final TicketHistoryRepository ticketHistoryRepository;
     private final TicketMapper mapper;
+    private final TicketHistoryMapper ticketHistoryMapper;
 
     /**
      * Creates a ticket for an existing customer and records a "created" history entry.
@@ -73,6 +83,7 @@ public class TicketServiceImpl implements TicketService {
      * @throws ResourceNotFoundException if the ticket does not exist
      */
     @Override
+    @Cacheable(cacheNames = CacheNames.TICKET_BY_ID,key = "#p0.toString()") // #p0(SpEL) expression that refers to the first method parameter
     @Transactional(readOnly = true)
     public TicketResponse getTicketById(UUID ticketId) {
         log.debug("Fetching ticket. ticket_id: {}", ticketId);
@@ -93,6 +104,7 @@ public class TicketServiceImpl implements TicketService {
      * @throws BadRequestException       if the agent is not active
      */
     @Override
+    @Transactional
     public TicketResponse assignTicket(UUID ticketId, AssignTicketRequest assignTicketRequest) {
         log.info("Assigning ticket. ticket_id: {}, agent_id: {}", ticketId, assignTicketRequest.agentId());
         SupportAgent supportAgent = this.supportAgentRepository.findById(assignTicketRequest.agentId())
@@ -132,21 +144,125 @@ public class TicketServiceImpl implements TicketService {
                 });
     }
 
+    /**
+     * Changes the status of a ticket and records the change in the ticket history.
+     *
+     * <p>The change and its history row are saved in one transaction. If the new status is the
+     * same as the current one, nothing is changed.
+     *
+     * @param ticketId id of the ticket to update
+     * @param request  new status and the version the client last saw
+     * @return the updated ticket
+     * @throws ResourceNotFoundException if the ticket does not exist
+     * @throws ConflictException         if the version is old, or the status change is not allowed
+     */
     @Override
+    // Run everything in one transaction so the ticket and its history are saved together.
+    @Transactional
     public TicketResponse updateTicketStatus(UUID ticketId, UpdateTicketStatusRequest request) {
-        log.warn("Operation not implemented, returning null. operation: updateTicketStatus, ticket_id: {}", ticketId);
-        return null;
+        // Log the start so we can trace this request.
+        log.info("Started update ticket status method. ticket_id :{}",ticketId);
+        // Load the ticket, or fail with "not found".
+        final Ticket ticket = findTicket(ticketId);
+        // Stop if someone else changed the ticket after the client read it.
+        validateVersion(ticket,request.version());
+        // Remember the old status for the history record.
+        TicketStatus previousStatus = ticket.getStatus();
+        // If the status is already the requested one, there is nothing to do.
+        if (previousStatus == request.status()){
+            // Return the ticket as it is.
+            return mapper.toResponse(ticket);
+        }
+        // Apply the new status; the ticket checks that the change is allowed.
+        ticket.changeStatus(request.status());
+        // Write the change to the database now so the version number is updated.
+        ticketRepository.flush();
+        // Save one history row with the old and new status.
+        ticketHistoryRepository.save(TicketHistory.statusChanged(ticket,previousStatus,request.status()));
+        // Log the change so we can find it later.
+        log.info("Ticket status changed. ticket_id:{}, from: {}, to: {}",ticketId,previousStatus,request.status());
+        // Return the updated ticket.
+        return mapper.toResponse(ticket);
     }
 
+    /**
+     * Checks that the client saw the latest version of the ticket (optimistic locking).
+     *
+     * @param ticket          the ticket loaded from the database
+     * @param expectedVersion the version sent by the client
+     * @throws ConflictException if the versions are different
+     */
+    private void validateVersion(Ticket ticket, @NotNull(message = "Version is required") @PositiveOrZero Long expectedVersion) {
+        // Different versions mean the ticket was changed by someone else.
+        if(!Objects.equals(ticket.getVersion(),expectedVersion)){
+            // Reject the request and ask the client to refresh.
+            throw new ConflictException("Ticket was modified by  another request. Refresh the ticket and try again");
+        }
+    }
+
+    /**
+     * Returns the history of a ticket, one page at a time, oldest event first.
+     *
+     * @param ticketId id of the ticket
+     * @param page     page number, starting from 0
+     * @param size     items per page, 1 to 100
+     * @return a page of history events
+     * @throws ResourceNotFoundException if the ticket does not exist
+     * @throws BadRequestException       if page or size is out of range
+     */
+    // Read-only transaction because this method only reads data.
+    @Transactional(readOnly = true)
     @Override
     public PageResponse<TicketHistoryResponse> getTicketHistory(UUID ticketId, int page, int size) {
-        log.warn("Operation not implemented, returning null. operation: getTicketHistory, ticket_id: {}", ticketId);
-        return null;
+        // Fail with "not found" if the ticket does not exist, so we do not return an empty page by mistake.
+        if (!ticketRepository.existsById(ticketId)) {
+            // Tell the client this ticket id is unknown.
+            throw new ResourceNotFoundException("Ticket not found with ID: " + ticketId);
+        }
+        // Check page and size, and sort by ticket version so events are in time order.
+        Pageable pageable = PaginationUtils.create(page, size, Sort.by("ticketVersion").ascending());
+        // Read one page of history, convert each row to a response, and wrap it in a page response.
+        return PageResponse.from(ticketHistoryRepository
+                        .findAllByTicketId(ticketId, pageable)
+                        .map(ticketHistoryMapper::toResponse));
     }
 
     @Override
     public PageResponse<TicketResponse> searchTickets(TicketFilter filter, int page, int size, TicketSortBy sortBy, Sort.Direction direction) {
-        log.warn("Operation not implemented, returning null. operation: searchTickets, page: {}, size: {}", page, size);
         return null;
     }
+
+//    @Override
+//    @Transactional(readOnly = true)
+//    public PageResponse<TicketResponse> searchTickets(
+//            TicketFilter filter,
+//            int page,
+//            int size,
+//            TicketSortBy sortBy,
+//            Sort.Direction direction) {
+//
+//        if (filter.keyword() != null
+//                && filter.keyword().length() > 200) {
+//
+//            throw new BadRequestException(
+//                    "Search keyword cannot exceed 200 characters"
+//            );
+//        }
+//
+//        Sort sort = Sort
+//                .by(direction, sortBy.getField())
+//                .and(Sort.by(direction, "id"));
+//
+//        Pageable pageable =
+//                PaginationUtils.create(page, size, sort);
+//
+//        return PageResponse.from(
+//                ticketRepository.findAll(
+//                        TicketSpecification.withFilters(filter),
+//                        pageable
+//                ).map(mapper::toResponse)
+//        );
+//    }
+
+
 }

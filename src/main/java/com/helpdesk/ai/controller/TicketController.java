@@ -2,6 +2,9 @@ package com.helpdesk.ai.controller;
 
 import com.helpdesk.ai.dto.request.AssignTicketRequest;
 import com.helpdesk.ai.dto.request.CreateTicketRequest;
+import com.helpdesk.ai.dto.request.UpdateTicketStatusRequest;
+import com.helpdesk.ai.dto.response.PageResponse;
+import com.helpdesk.ai.dto.response.TicketHistoryResponse;
 import com.helpdesk.ai.dto.response.TicketResponse;
 import com.helpdesk.ai.service.TicketService;
 import jakarta.validation.Valid;
@@ -46,18 +49,39 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.assignTicket(ticketId, request));
     }
 
-//    @PatchMapping("/{ticketId}/status")
-//    public ResponseEntity<TicketResponse> updateTicketStatus(
-//
-//            @PathVariable("ticketId") UUID ticketId,
-//
-//            @Valid @RequestBody
-//            UpdateTicketStatusRequest request) {
-//
-//        return ResponseEntity.ok(
-//                ticketService.updateTicketStatus(ticketId, request)
-//        );
-//    }
+    /**
+     * Changes the status of a ticket, for example OPEN to IN_PROGRESS.
+     *
+     * <p>The request must contain the new status and the ticket version the client last saw.
+     *
+     * @param ticketId id of the ticket to update
+     * @param request  new status and expected version
+     * @return 200 with the updated ticket
+     */
+    // PATCH is used because we change only one field, not the whole ticket.
+    @PatchMapping("/{ticketId}/status")
+    public ResponseEntity<TicketResponse> updateTicketStatus(@PathVariable("ticketId") UUID ticketId, @Valid @RequestBody UpdateTicketStatusRequest request) {
+        // Let the service apply the change and return the updated ticket with HTTP 200.
+        return ResponseEntity.ok(ticketService.updateTicketStatus(ticketId, request));
+    }
+
+    /**
+     * Returns the history (audit trail) of a ticket, one page at a time, oldest event first.
+     *
+     * @param ticketId id of the ticket
+     * @param page     page number, starting from 0 (default 0)
+     * @param size     number of items per page, 1 to 100 (default 10)
+     * @return 200 with a page of history events
+     */
+    // GET is used because this call only reads data.
+    @GetMapping("/{ticketId}/history")
+    public ResponseEntity<PageResponse<TicketHistoryResponse>> getTicketHistory(@PathVariable("ticketId") UUID ticketId,
+                                                                                @RequestParam(defaultValue = "0")int page,
+                                                                                @RequestParam(defaultValue = "10")int size){
+        // Ask the service for the requested page of history and return it with HTTP 200.
+        return ResponseEntity.ok(this.ticketService.getTicketHistory(ticketId,page,size));
+    }
+
 //
 //    @GetMapping
 //    public ResponseEntity<PageResponse<TicketResponse>>
