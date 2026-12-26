@@ -15,10 +15,9 @@ Java 21, Spring Boot 4.2.1, Spring Data JPA (Hibernate), PostgreSQL 16 with pgve
 | Tool | Version | Check |
 |------|---------|-------|
 | JDK | 21 | `java -version` |
+| Maven | 3.9+ | `mvn -version` |
 | Docker Desktop (with Compose) | recent | `docker compose version` |
 | Git | any | `git --version` |
-
-Maven is not required; use the bundled wrapper (`mvnw` / `mvnw.cmd`).
 
 ## Setup
 
@@ -118,20 +117,10 @@ curl -X POST http://localhost:8080/api/v1/agents \
   -d '{"fullName":"Asha Rao","email":"asha@example.com"}'
 ```
 
-Health check: <http://localhost:8080/actuator/health>
+- **Swagger UI:** <http://localhost:8080/swagger-ui.html>
+- **OpenAPI JSON spec:** <http://localhost:8080/v3/api-docs>
+- **Health check:** <http://localhost:8080/actuator/health>
 
-## Troubleshooting
-
-| Problem | Fix |
-|---------|-----|
-| `Connection refused` on startup | Database is not running. Run `docker compose up -d` and wait until healthy. |
-| Port `5433` already in use | Stop the other service, or change the host port in `docker-compose.yml` and the URL in `application.yaml`. |
-| `Schema-validation` error | Entities and schema differ. Do not edit applied migrations; add a new `V<n>__*.sql`. |
-| Tests fail with `database "helpdesk_test_db" does not exist` | Run the step "Create the test database". |
-| `error: release version 21 not supported` | Your JDK is older than 21. Install JDK 21 and check `JAVA_HOME`. |
-| Reset the database completely | `docker compose down -v` then `docker compose up -d` (deletes all data). |
-
-> The database password in this repo is for local development only. Do not reuse it elsewhere.
 ## Agent skills
 
 Project skills live in [`.agents/skills`](.agents/skills) and are discovered automatically by Antigravity.
