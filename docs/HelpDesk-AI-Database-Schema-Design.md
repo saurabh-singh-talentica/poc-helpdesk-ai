@@ -1,23 +1,3 @@
-%TITLE HelpDesk AI (poc-helpdesk-ai)
-%SUBTITLE Database Schema Design Document
-%META Scope: Lesson 1 and Lesson 2 (Flyway migrations V1, V2, V3)
-%META Database: PostgreSQL 16 with pgvector extension
-%META Document date: 2026-12-23
-%META Source of truth: Flyway scripts, JPA entities, enums and services in the repository as of commit a5558dd
-\pagebreak
-
-# 0. Reading Guide
-
-This document describes only what is **implemented** in the repository today. Anything that is not implemented is labelled **Future recommendation** and is never presented as existing behaviour. Problems found in the current design are listed in the *Inconsistencies* callouts and summarised in Section 13, and nothing was silently changed.
-
-| Label | Meaning |
-|---|---|
-| Implemented | Exists in a Flyway script, entity, enum or service class |
-| Partially implemented | Domain or schema support exists, but the service or API layer is a stub |
-| Future recommendation | Not implemented; suggested direction only |
-
-> NOTE: The previous "HelpDesk AI Project Creation" conversation was not available to this session. Lesson 1 and Lesson 2 are therefore mapped from the repository history: Lesson 1 = migrations V1 and V2 (customers, tickets, ticket creation). Lesson 2 = migration V3 (support agents, assignment, ticket history, optimistic locking).
-
 # 1. Project Overview
 
 ## 1.1 Purpose and business objectives
