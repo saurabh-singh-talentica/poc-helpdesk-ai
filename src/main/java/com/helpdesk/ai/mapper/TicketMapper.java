@@ -9,7 +9,9 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface TicketMapper {
 
-    // MapStruct automatically maps fields that have the same name and compatiable data types
-    @Mapping(source = "customer.id",target = "customerId")
+    // MapStruct automatically maps fields that have the same name and compatible data types
+    @Mapping(source = "customer.id", target = "customerId")
+    @Mapping(source = "assignedAgent.id", target = "assignedAgentId")
+    //source -> Ticket and target -> TicketResponse
     TicketResponse toResponse(Ticket ticket);
 }
