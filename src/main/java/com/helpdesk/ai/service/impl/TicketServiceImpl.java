@@ -29,6 +29,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -104,6 +105,10 @@ public class TicketServiceImpl implements TicketService {
      * @throws BadRequestException       if the agent is not active
      */
     @Override
+    @CacheEvict(
+            cacheNames = CacheNames.TICKET_BY_ID,
+            key = "#p0.toString()"
+    )
     @Transactional
     public TicketResponse assignTicket(UUID ticketId, AssignTicketRequest assignTicketRequest) {
         log.info("Assigning ticket. ticket_id: {}, agent_id: {}", ticketId, assignTicketRequest.agentId());
@@ -157,6 +162,10 @@ public class TicketServiceImpl implements TicketService {
      * @throws ConflictException         if the version is old, or the status change is not allowed
      */
     @Override
+    @CacheEvict(
+            cacheNames = CacheNames.TICKET_BY_ID,
+            key = "#p0.toString()"
+    )
     // Run everything in one transaction so the ticket and its history are saved together.
     @Transactional
     public TicketResponse updateTicketStatus(UUID ticketId, UpdateTicketStatusRequest request) {
