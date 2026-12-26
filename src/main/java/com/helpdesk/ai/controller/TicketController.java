@@ -7,6 +7,10 @@ import com.helpdesk.ai.dto.response.PageResponse;
 import com.helpdesk.ai.dto.response.TicketHistoryResponse;
 import com.helpdesk.ai.dto.response.TicketResponse;
 import com.helpdesk.ai.service.TicketService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +21,7 @@ import java.net.URI;
 import java.util.UUID;
 
 /** REST endpoints for tickets. */
+@Tag(name = "Tickets", description = "Create, retrieve, assign, update status, and view audit history for support tickets")
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/tickets")
@@ -26,6 +31,12 @@ public class TicketController {
     private final TicketService ticketService;
 
     /** Creates a ticket. Returns 201 with the new ticket. */
+    @Operation(summary = "Create a ticket", description = "Creates a new support ticket in OPEN status for an existing customer.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Ticket created"),
+            @ApiResponse(responseCode = "400", description = "Validation error"),
+            @ApiResponse(responseCode = "404", description = "Customer not found")
+    })
     @PostMapping
     public ResponseEntity<TicketResponse> createTicket(@Valid @RequestBody CreateTicketRequest request){
         log.info("Create ticket request received. customer_id: {}", request.customerId());
@@ -35,6 +46,11 @@ public class TicketController {
     }
 
     /** Returns a ticket by id. */
+    @Operation(summary = "Get ticket by ID", description = "Returns a ticket by UUID (served from Redis cache on cache hit).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ticket found"),
+            @ApiResponse(responseCode = "404", description = "Ticket not found")
+    })
     @GetMapping("/{ticketId}")
     public ResponseEntity<TicketResponse> getTicketById(@PathVariable("ticketId") UUID ticketId) {
         log.debug("Get ticket request received. ticket_id: {}", ticketId);
@@ -44,6 +60,13 @@ public class TicketController {
 //    We are modifying only the assigned agent or ticket status, not replacing the entire ticket.
 //
 //    Therefore, PATCH is the appropriate HTTP method.
+    @Operation(summary = "Assign ticket to an agent", description = "Assigns or reassigns an OPEN or IN_PROGRESS ticket to an active support agent.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ticket assigned"),
+            @ApiResponse(responseCode = "400", description = "Validation error or inactive agent"),
+            @ApiResponse(responseCode = "404", description = "Ticket or support agent not found"),
+            @ApiResponse(responseCode = "409", description = "Ticket status does not allow assignment or version conflict")
+    })
     @PatchMapping("/{ticketId}/assign")
     public ResponseEntity<TicketResponse> assignTicket(@PathVariable("ticketId") UUID ticketId, @Valid @RequestBody AssignTicketRequest request) {
         return ResponseEntity.ok(ticketService.assignTicket(ticketId, request));
@@ -59,6 +82,13 @@ public class TicketController {
      * @return 200 with the updated ticket
      */
     // PATCH is used because we change only one field, not the whole ticket.
+    @Operation(summary = "Update ticket status", description = "Transitions a ticket to a valid next status using optimistic locking (version check).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ticket status updated"),
+            @ApiResponse(responseCode = "400", description = "Validation error"),
+            @ApiResponse(responseCode = "404", description = "Ticket not found"),
+            @ApiResponse(responseCode = "409", description = "Invalid status transition, missing assigned agent, or version conflict")
+    })
     @PatchMapping("/{ticketId}/status")
     public ResponseEntity<TicketResponse> updateTicketStatus(@PathVariable("ticketId") UUID ticketId, @Valid @RequestBody UpdateTicketStatusRequest request) {
         // Let the service apply the change and return the updated ticket with HTTP 200.
@@ -74,6 +104,12 @@ public class TicketController {
      * @return 200 with a page of history events
      */
     // GET is used because this call only reads data.
+    @Operation(summary = "Get ticket audit history", description = "Returns a paginated audit trail of ticket events ordered by ticket version ascending.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ticket history returned"),
+            @ApiResponse(responseCode = "400", description = "Invalid page or size parameter"),
+            @ApiResponse(responseCode = "404", description = "Ticket not found")
+    })
     @GetMapping("/{ticketId}/history")
     public ResponseEntity<PageResponse<TicketHistoryResponse>> getTicketHistory(@PathVariable("ticketId") UUID ticketId,
                                                                                 @RequestParam(defaultValue = "0")int page,
