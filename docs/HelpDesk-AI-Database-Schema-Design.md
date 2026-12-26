@@ -9,10 +9,11 @@ HelpDesk AI is a proof-of-concept help desk platform. Customers raise support ti
 | Customers can raise tickets (subject and description) | Implemented (`POST /api/v1/tickets`) |
 | Tickets can be read by id | Implemented (`GET /api/v1/tickets/{ticketId}`) |
 | Support agents can be created and listed (active only) | Implemented (`POST` and `GET /api/v1/agents`) |
-| Tickets can be assigned and reassigned to active agents | Implemented in the service; no controller endpoint yet |
-| Ticket status lifecycle with validated transitions | Partially implemented: rules live in the entity and enum; `updateTicketStatus` service method is a stub |
-| Immutable audit trail of ticket events | Partially implemented: CREATED and assignment events are written; STATUS_CHANGED has a factory method but is not yet written by any service |
-| Ticket history listing and ticket search | Not implemented (service stubs return `null`; `TicketSpecification` is empty) |
+| Tickets can be assigned and reassigned to active agents | Implemented (`PATCH /api/v1/tickets/{ticketId}/assign`) |
+| Ticket status lifecycle with validated transitions | Implemented (`PATCH /api/v1/tickets/{ticketId}/status`) |
+| Immutable audit trail of ticket events | Implemented (`CREATED`, `ASSIGNED`, `REASSIGNED` and `STATUS_CHANGED` events are written) |
+| Ticket history listing | Implemented (`GET /api/v1/tickets/{ticketId}/history`, paged and sorted by `ticketVersion` ascending) |
+| Ticket search | Not implemented (`searchTickets` stub returns `null`; `TicketSpecification` is empty) |
 
 ## 1.2 Technology stack
 
@@ -26,6 +27,7 @@ HelpDesk AI is a proof-of-concept help desk platform. Customers raise support ti
 | Mapping | MapStruct 1.6.3 |
 | Boilerplate reduction | Lombok |
 | Logging | Log4j2 (via `spring-boot-starter-log4j2`) |
+| API documentation | Springdoc OpenAPI 3 / Swagger UI (`springdoc-openapi-starter-webmvc-ui` 3.3.0; UI at `/swagger-ui.html`, spec at `/v3/api-docs`) |
 
 ## 1.3 Database design objectives
 
@@ -262,7 +264,7 @@ Table-level constraint: `uk_history_ticket_version UNIQUE (ticket_id, ticket_ver
 3. `saveAndFlush` the ticket so it is written to the database immediately (`version` starts at 0).
 4. Save a `CREATED` history row with `new_status = OPEN` and `ticket_version = 0`.
 
-## 6.2 Agent assignment and reassignment (Implemented in service and entity)
+## 6.2 Agent assignment and reassignment (Implemented)
 
 `TicketServiceImpl.assignTicket` applies these rules in order:
 
@@ -277,9 +279,23 @@ Table-level constraint: `uk_history_ticket_version UNIQUE (ticket_id, ticket_ver
 
 On success the entity sets `assignedAgent` and `updatedAt`, the service flushes (which increments `version`), then writes a history row: `ASSIGNED` if there was no previous agent, otherwise `REASSIGNED`. Assignment does **not** change the status.
 
-> NOTE: There is no controller endpoint for assignment yet; only the service method exists.
+> NOTE: Exposed via `PATCH /api/v1/tickets/{ticketId}/assign` (`TicketController.assignTicket`).
 
-## 6.3 Status transitions (Implemented in entity and enum; not exposed)
+## 6.3 Status transitions (Implemented)
+
+Exposed via `PATCH /api/v1/tickets/{ticketId}/status` (`TicketController.updateTicketStatus` -> `TicketServiceImpl.updateTicketStatus`). `PATCH` is used because only the ticket status is modified rather than replacing the full ticket resource.
+
+Request body (`UpdateTicketStatusRequest`): `status` (required) and `version` (required, `>= 0`).
+
+Execution flow in `TicketServiceImpl.updateTicketStatus` (`@Transactional`, `@CacheEvict`):
+
+1. Load the ticket; if missing, throw `ResourceNotFoundException` (HTTP 404).
+2. Compare `request.version()` with `ticket.getVersion()`; if they differ, throw `ConflictException` (HTTP 409).
+3. If `request.status()` equals the current status, return the current `TicketResponse` without modifying the ticket or writing a history row.
+4. Call `ticket.changeStatus(request.status())` to validate and apply the transition.
+5. Call `ticketRepository.flush()` so Hibernate increments `version` immediately.
+6. Save a `STATUS_CHANGED` row via `TicketHistory.statusChanged(ticket, previousStatus, request.status())`.
+7. Evict the ticket from Redis cache (`ticketById`) after the transaction commits and return HTTP 200 with the updated `TicketResponse`.
 
 Rules in `TicketStatus.canTicketTransitionTo` and `Ticket.changeStatus`:
 
@@ -296,8 +312,6 @@ Additional rules in `Ticket.changeStatus`:
 - An invalid transition throws `ConflictException`.
 - A ticket cannot move to IN_PROGRESS unless it has an assigned agent.
 - A successful change updates `updatedAt`.
-
-> **Inconsistency 3:** `TicketServiceImpl.updateTicketStatus` is a stub that returns `null`, so these rules are not reachable through the API yet, and `TicketHistory.statusChanged(...)` is never called.
 
 ## 6.4 Ticket lifecycle diagram
 
@@ -354,12 +368,11 @@ JPA does not run SQL at the moment of `save()`; it queues changes in the persist
 |---|---|---|
 | `createTicket` | `ticketRepository.saveAndFlush(ticket)` | Forces the INSERT now, so database errors (for example a foreign key failure) surface immediately and the audit row is written only for a ticket that really exists in the database |
 | `assignTicket` | `ticketRepository.flush()` after `ticket.assignTo(agent)` | Forces the UPDATE now, so Hibernate increments `version` and any optimistic-lock conflict is raised **before** the history row is built. `TicketHistory` copies `ticket.getVersion()`, so it must be read after the flush to record the new version |
+| `updateTicketStatus` | `ticketRepository.flush()` after `ticket.changeStatus(request.status())` | Forces the UPDATE now so Hibernate increments `version` before `TicketHistory.statusChanged(...)` records the new version |
 
 Practical example: if the history row were created before the flush, it would store version `0` for an assignment that produces version `1`, and the `(ticket_id, ticket_version)` unique key would collide with the CREATED row.
 
-> **Inconsistency 4 (client version is not enforced):** `AssignTicketRequest` and `UpdateTicketStatusRequest` both require a `version` field, but `assignTicket` never reads it. Because the service loads the ticket fresh inside the request, locking only protects against conflicts **within the short request window**, not against a client holding a stale copy. To give clients true protection, compare `request.version()` with `ticket.getVersion()` and reject a mismatch.
-
-> **Inconsistency 5 (HTTP mapping):** `GlobalExceptionHandler` handles only `ResourceNotFoundException` and validation errors. `ConflictException`, `BadRequestException` and the optimistic-lock exception have no handler, so they currently surface as HTTP 500 instead of 409 or 400.
+> **Inconsistency 4 (client version check in `assignTicket`):** `updateTicketStatus` validates `request.version()` against `ticket.getVersion()` and throws `ConflictException` on mismatch. `AssignTicketRequest` also requires a `version` field, but `assignTicket` does not compare it yet. Compare `assignTicketRequest.version()` with `ticket.getVersion()` so assignment has the same stale-client protection.
 
 # 8. Ticket History and Audit Design
 
@@ -370,7 +383,7 @@ Practical example: if the history row were created before the flush, it would st
 | `CREATED` | Ticket was created | Yes (`createTicket`) |
 | `ASSIGNED` | First agent assignment (previous agent is NULL) | Yes (`assignTicket`) |
 | `REASSIGNED` | Owner changed from one agent to another | Yes (`assignTicket`) |
-| `STATUS_CHANGED` | Status moved to a new value | No (factory exists, no caller) |
+| `STATUS_CHANGED` | Status moved to a new value | Yes (`updateTicketStatus`) |
 
 ## 8.2 Previous and new values
 
@@ -390,9 +403,19 @@ Each row stores the *before* and *after* of only the attribute that changed: sta
 
 > NOTE: The constraint only works if every history-writing event also bumps the ticket version. Status changes will do so through `changeStatus`. The no-op "same agent" assignment writes no row, which is consistent.
 
-## 8.5 Sample audit records for a full ticket lifecycle
+## 8.5 Reading ticket history (`GET /api/v1/tickets/{ticketId}/history`)
 
-Illustrative data (UUIDs shortened). Rows for `STATUS_CHANGED` show how the model is designed to behave once status updates are exposed; today only the first three kinds of rows can be produced through the service layer.
+Exposed via `TicketController.getTicketHistory(ticketId, page, size)` with default query parameters `page = 0` and `size = 10`.
+
+Execution flow in `TicketServiceImpl.getTicketHistory` (`@Transactional(readOnly = true)`):
+
+1. Check `ticketRepository.existsById(ticketId)`; if missing, throw `ResourceNotFoundException` (HTTP 404) so an unknown ticket does not return a misleading empty page.
+2. Build a validated `Pageable` via `PaginationUtils.create(page, size, Sort.by("ticketVersion").ascending())` (throws `BadRequestException` if `page < 0` or `size` is outside 1–100).
+3. Query `TicketHistoryRepository.findAllByTicketId(ticketId, pageable)`, map each row with `TicketHistoryMapper`, and return `PageResponse<TicketHistoryResponse>` with HTTP 200.
+
+## 8.6 Sample audit records for a full ticket lifecycle
+
+Illustrative data (UUIDs shortened) showing all four event types across a complete ticket lifecycle:
 
 | ticket_version | event_type | previous_status | new_status | previous_agent_id | new_agent_id | Business action |
 |---|---|---|---|---|---|---|
@@ -474,12 +497,12 @@ No foreign key declares `ON DELETE CASCADE`, so deleting a referenced customer, 
 | Method | Transaction | Notes |
 |---|---|---|
 | `createTicket` | `@Transactional` | Ticket insert and history insert commit or roll back together |
-| `getTicketById` | `@Transactional(readOnly = true)` | Read-only hint |
-| `assignTicket` | **None declared** | See inconsistency below |
+| `getTicketById` | `@Transactional(readOnly = true)` | Read-only hint (cached via `@Cacheable`) |
+| `assignTicket` | `@Transactional` | Ticket assignment and history insert commit or roll back together; evicts cache on commit |
+| `updateTicketStatus` | `@Transactional` | Ticket status update and `STATUS_CHANGED` history insert commit or roll back together; evicts cache on commit |
+| `getTicketHistory` | `@Transactional(readOnly = true)` | Verifies ticket existence and reads paged history |
 | `createAgent` | None declared (each repository call has its own transaction) | Single insert, so acceptable |
 | `getActiveAgents` | None declared | Read only |
-
-> **Inconsistency 7:** `assignTicket` modifies a ticket, calls `flush()` and writes a history row, but the method has no `@Transactional`. Without a method-level transaction, the ticket update (flushed by the repository's own short transaction) and the history insert run in separate transactions, so they are **not atomic**: a failure on the history insert would leave the ticket assigned with no audit row. It also relies on Spring's open-in-view behaviour to keep the loaded ticket managed. The method should be annotated `@Transactional`.
 
 ## 10.3 Rollback mechanism
 
@@ -575,11 +598,10 @@ No changes were made to the code or schema. These are observations for review.
 |---|---|---|---|---|
 | 1 | Schema vs entity | `ticket_history.event_type` is `VARCHAR(30)`; entity says `length = 25` | Low | Align the entity length |
 | 2 | Schema | No DB default for `support_agents.id` and `ticket_history.id` | Low | Add `DEFAULT gen_random_uuid()` in a new migration, or document the Hibernate-only contract |
-| 3 | Feature gap | `updateTicketStatus`, `getTicketHistory`, `searchTickets` are stubs returning `null`; `statusChanged` is unused; `TicketSpecification` is empty | Medium | Implement before documenting as available |
-| 4 | Concurrency | Client-supplied `version` is validated but never compared | Medium | Compare with `ticket.getVersion()` |
-| 5 | Error handling | `ConflictException`, `BadRequestException` and optimistic-lock failures have no handler (HTTP 500) | Medium | Map to 409 and 400 |
+| 3 | Feature gap | `searchTickets` is a stub returning `null` and `TicketSpecification` is empty (`updateTicketStatus` and `getTicketHistory` are now implemented) | Medium | Implement search before documenting as available |
+| 4 | Concurrency | Client-supplied `version` is enforced in `updateTicketStatus`, but still not compared in `assignTicket` | Medium | Compare `assignTicketRequest.version()` with `ticket.getVersion()` |
+| 5 | Error handling | `ConflictException`, optimistic-lock and data-integrity violations now map to 409; `BadRequestException` still needs verification/mapping if unhandled | Low | Confirm `BadRequestException` returns 400 |
 | 6 | Data setup | No seed or customer-creation path; no agent master data | Medium | Add seed migration or API |
-| 7 | Transactions | `assignTicket` has no `@Transactional` but calls `flush()` and writes two tables | High | Add `@Transactional` |
-| 8 | Duplicates | Agent email lookup is not normalised before the uniqueness check; customer email never normalised | Medium | Normalise before lookup |
-| 9 | Configuration | Database credentials are stored in plain text in `application.yaml` and `docker-compose.yml` | Medium | Use environment variables or a secret store |
-| 10 | Schema scope | pgvector is enabled but unused | Info | Expected; reserved for later lessons |
+| 7 | Duplicates | Agent email lookup is not normalised before the uniqueness check; customer email never normalised | Medium | Normalise before lookup |
+| 8 | Configuration | Database credentials are stored in plain text in `application.yaml` and `docker-compose.yml` | Medium | Use environment variables or a secret store |
+| 9 | Schema scope | pgvector is enabled but unused | Info | Expected; reserved for later lessons |
