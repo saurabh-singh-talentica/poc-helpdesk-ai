@@ -449,34 +449,6 @@ SELECT ticket_version, event_type, previous_status, new_status,
 - Versions are strictly increasing integers; applied scripts are checksummed and **must never be edited** once applied. Fixes go into a new version.
 - `spring.flyway.enabled: true`, and `spring.jpa.hibernate.ddl-auto: validate`, so Hibernate checks that entities match the schema at startup and fails fast on drift.
 
-## 9.2 Execution order
-
-| Order | Script | Purpose |
-|---|---|---|
-| 1 | `V1__enable_pgvector.sql` | Enable the pgvector extension |
-| 2 | `V2__create_core_tables.sql` | `customers`, `tickets`, status check, customer index |
-| 3 | `V3__add_ticket_management.sql` | `support_agents`, ticket assignment, versioning, `ticket_history`, indexes |
-
-## 9.3 V1: enable pgvector
-
-@@SQL V1__enable_pgvector.sql
-
-## 9.4 V2: core tables
-
-@@SQL V2__create_core_tables.sql
-
-## 9.5 V3: ticket management
-
-@@SQL V3__add_ticket_management.sql
-
-Migration notes on V3: new columns are added to a populated table safely. `updated_at` is added nullable, back-filled with `UPDATE tickets SET updated_at = created_at`, then tightened to `NOT NULL`. `version` can be added `NOT NULL` at once because it has a default of `0`.
-
-## 9.6 Support agent master data
-
-**No master data or seed script exists.** None of V1, V2 or V3 inserts rows. Support agents are created at runtime through `POST /api/v1/agents`, and **customers have no creation endpoint or seed script**, so a customer row must currently be inserted manually before a ticket can be created.
-
-> **Inconsistency 6:** because `createTicket` requires an existing customer and nothing creates customers, a fresh database cannot be used end to end without manual SQL. **Future recommendation:** add either a `V4__seed_*.sql` migration for reference data or a customer-creation API.
-
 # 10. Data Integrity and Transaction Management
 
 ## 10.1 Referential integrity
