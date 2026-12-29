@@ -20,14 +20,8 @@ public final class TicketPermissions {
     /** Only admins can assign or reassign tickets to support agents. */
     public static final String ASSIGN = "hasRole('ADMIN')";
 
-    /** Agents and admins can create customer records. */
-    public static final String CUSTOMER_CREATE = "hasAnyRole('AGENT', 'ADMIN')";
-
     /** Customers (own profile), readers, agents, and admins can view customer profiles. */
     public static final String CUSTOMER_READ = "hasAnyRole('CUSTOMER', 'READER', 'AGENT', 'ADMIN')";
-
-    /** Only admins can create support agents. */
-    public static final String AGENT_CREATE = "hasRole('ADMIN')";
 
     /** Agents and admins can list active support agents. */
     public static final String AGENT_READ = "hasAnyRole('AGENT', 'ADMIN')";

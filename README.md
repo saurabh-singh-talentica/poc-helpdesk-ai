@@ -90,7 +90,7 @@ Base path: `/api/v1`
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| `POST` | `/agents` | Create a support agent |
+| `POST` | `/auth/register` | Specify `CUSTOMER` (public) or `AGENT` (ADMIN only) |
 | `GET` | `/agents?page=0&size=10` | List active agents (size 1 to 100) |
 | `POST` | `/tickets` | Create a ticket |
 | `GET` | `/tickets/{ticketId}` | Get a ticket by id |
@@ -109,12 +109,13 @@ curl -X POST http://localhost:8080/api/v1/tickets \
   -d '{"customerId":"<customer-id>","subject":"Cannot log in","description":"Login page shows an error."}'
 ```
 
-Create an agent:
+Register an agent with an admin token. For public customer registration, set `"role":"CUSTOMER"` and omit the authorization header. Both roles require a password.
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/agents \
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"fullName":"Asha Rao","email":"asha@example.com"}'
+  -d '{"firstName":"Asha","lastName":"Rao","location":"Mumbai","email":"asha@example.com","password":"example-password","role":"AGENT"}'
 ```
 
 - **Swagger UI:** <http://localhost:8080/swagger-ui.html>

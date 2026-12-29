@@ -1,13 +1,17 @@
 package com.helpdesk.ai.dto.request;
 
 import com.helpdesk.ai.enums.UserRole;
+import com.helpdesk.ai.exception.InvalidUserRoleException;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.util.StdConverter;
 
 /**
  * Unified registration request for {@code CUSTOMER} (public) and {@code AGENT} (ADMIN only).
- * If {@code role} is omitted, it defaults to {@link UserRole#CUSTOMER}.
+ * The caller must specify a role.
  */
 public record RegisterRequest(
 
@@ -28,8 +32,25 @@ public record RegisterRequest(
         @Size(min = 8, max = 100, message = "Password must be between 8 and 100 characters")
         String password,
 
+        @NotBlank(message = "Location is required")
         @Size(max = 150, message = "Location cannot exceed 150 characters")
         String location,
 
+        @NotNull(message = "Role is required")
+        @JsonDeserialize(converter = RoleConverter.class)
         UserRole role
-) {}
+) {
+    static final class RoleConverter extends StdConverter<String, UserRole> {
+        @Override
+        public UserRole convert(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return UserRole.valueOf(value.strip());
+            } catch (IllegalArgumentException ex) {
+                throw new InvalidUserRoleException(ex);
+            }
+        }
+    }
+}

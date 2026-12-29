@@ -30,7 +30,7 @@ public class AuthController {
 
     @Operation(
             summary = "Register a customer or support agent",
-            description = "Unified registration endpoint. Defaults to CUSTOMER (public) and saves to the customers table. "
+            description = "Role is required. CUSTOMER registration is public. "
                     + "Registering with role=AGENT requires an ADMIN Bearer token and saves to the support_agents table."
     )
     @ApiResponses({
@@ -55,9 +55,17 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    /**
+     * Returns the account associated with the bearer token on this request.
+     * Spring MVC supplies the authentication established by the JWT filter.
+     *
+     * @param authentication the authenticated caller, whose principal is the token's email subject
+     * @return HTTP 200 with the caller's current account details
+     */
     @Operation(summary = "Get current authenticated user", description = "Returns the authenticated user's id, email, role, and password-change flag.")
     @GetMapping("/me")
     public ResponseEntity<CurrentUserResponse> me(Authentication authentication) {
+        // getName() returns the email that JwtAuthenticationFilter set as the principal.
         return ResponseEntity.ok(authService.getCurrentUser(authentication.getName()));
     }
 

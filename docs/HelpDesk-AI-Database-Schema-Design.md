@@ -8,7 +8,7 @@ HelpDesk AI is a proof-of-concept help desk platform. Customers raise support ti
 |---|---|
 | Customers can raise tickets (subject and description) | Implemented (`POST /api/v1/tickets`) |
 | Tickets can be read by id | Implemented (`GET /api/v1/tickets/{ticketId}`) |
-| Support agents can be created and listed (active only) | Implemented (`POST` and `GET /api/v1/agents`) |
+| Support agents can be created and listed (active only) | Implemented (`POST /api/v1/auth/register` and `GET /api/v1/agents`) |
 | Tickets can be assigned and reassigned to active agents | Implemented (`PATCH /api/v1/tickets/{ticketId}/assign`) |
 | Ticket status lifecycle with validated transitions | Implemented (`PATCH /api/v1/tickets/{ticketId}/status`) |
 | Immutable audit trail of ticket events | Implemented (`CREATED`, `ASSIGNED`, `REASSIGNED` and `STATUS_CHANGED` events are written) |

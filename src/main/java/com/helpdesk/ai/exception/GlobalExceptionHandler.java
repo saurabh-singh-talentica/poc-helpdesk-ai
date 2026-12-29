@@ -85,6 +85,15 @@ public class GlobalExceptionHandler {
                         error.getDefaultMessage()
                 ));
 
+        return validationProblem(errors);
+    }
+
+    @ExceptionHandler(InvalidUserRoleException.class)
+    public ProblemDetail handleInvalidUserRole(InvalidUserRoleException exception) {
+        return validationProblem(Map.of("role", exception.getMessage()));
+    }
+
+    private ProblemDetail validationProblem(Map<String, String> errors) {
         log.warn("Request validation failed. error_fields: {}", errors.keySet());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                         HttpStatus.BAD_REQUEST,

@@ -60,7 +60,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        UserRole targetRole = request.role() == null ? UserRole.CUSTOMER : request.role();
+        UserRole targetRole = request.role();
 
         if (targetRole != UserRole.CUSTOMER && targetRole != UserRole.AGENT) {
             throw new BadRequestException("Only CUSTOMER or AGENT roles can be registered through this endpoint.");
@@ -122,26 +122,56 @@ public class AuthServiceImpl implements AuthService {
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
+    /**
+     * Authenticates an enabled account by email and password and issues a JWT access token.
+     * Spring Security loads the stored credentials through {@code CustomUserDetailsService}
+     * and checks the submitted password against the stored BCrypt hash.
+     *
+     * @param request the submitted email address and password
+     * @return the bearer token, its lifetime, and the authenticated user's account details
+     * @throws org.springframework.security.core.AuthenticationException if authentication fails
+     * @throws ResourceNotFoundException if the account cannot be reloaded after authentication
+     */
     @Override
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
+        // Normalize the email the same way registration does.
         String normalizedEmail = request.email().strip().toLowerCase(Locale.ROOT);
+        // Spring Security checks the account status and password, throwing on failure.
+        //UsernamePasswordAuthenticationToken holds the submitted email and password.
+        //AuthenticationManager delegates credential verification to Spring Security's DaoAuthenticationProvider.
+        //If authentication fails, an exception is thrown, and the remaining login code does not execute.
         authenticationManager.authenticate(
+                // Use the email as the username and pass the password exactly as submitted.
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
         );
 
+        // Reload the AppUser for its ID and password-change flag, which the security principal lacks.
         AppUser user = appUserRepository.findByEmailIgnoreCase(normalizedEmail)
+                // Stop before issuing a token if the account is no longer available.
                 .orElseThrow(() -> new ResourceNotFoundException("User account not found."));
 
+        // Record the successful login without logging credentials or the token.
         log.info("User logged in. user_id: {}, role: {}", user.getId(), user.getRole());
+        // Generate the JWT and include its lifetime and account details in the response.
         return buildAuthResponse(user);
     }
 
+    /**
+     * Loads the authenticated caller's account details from the database.
+     *
+     * @param email the email from the request's authenticated principal
+     * @return the account ID, email, role, and password-change requirement
+     * @throws ResourceNotFoundException if no account matches the authenticated email
+     */
     @Override
     @Transactional(readOnly = true)
     public CurrentUserResponse getCurrentUser(String email) {
+        // Look up the account using the identity supplied by the controller.
         AppUser user = appUserRepository.findByEmailIgnoreCase(email)
+                // The account may have been deleted since the token was issued.
                 .orElseThrow(() -> new ResourceNotFoundException("User account not found."));
+        // Return the current database values, including any role changes since login.
         return new CurrentUserResponse(
                 user.getId(),
                 user.getEmail(),
