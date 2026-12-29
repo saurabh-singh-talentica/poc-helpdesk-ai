@@ -1,14 +1,17 @@
 package com.helpdesk.ai.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
+/**
+ * Request payload to create a support ticket.
+ * {@code customerId} may be omitted when called by an authenticated CUSTOMER
+ * (it is resolved automatically from the authenticated user).
+ */
 public record CreateTicketRequest(
 
-        @NotNull(message = "Customer Id is required")
         UUID customerId,
 
         @NotBlank(message = "Subject is required")

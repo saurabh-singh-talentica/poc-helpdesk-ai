@@ -9,6 +9,7 @@ import com.helpdesk.ai.exception.ResourceNotFoundException;
 import com.helpdesk.ai.mapper.TicketMapper;
 import com.helpdesk.ai.repository.CustomerRepository;
 import com.helpdesk.ai.repository.TicketRepository;
+import com.helpdesk.ai.security.CurrentUserService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -37,6 +38,9 @@ class TicketServiceImplTest {
     @Mock
     private TicketMapper mapper;
 
+    @Mock
+    private CurrentUserService currentUserService;
+
     @InjectMocks
     private TicketServiceImpl ticketService;
 
@@ -48,6 +52,7 @@ class TicketServiceImplTest {
                 "Login failed",
                 "Unable to access my account"
         );
+        when(currentUserService.resolveCustomerForTicketCreation(customerId)).thenReturn(Optional.empty());
         when(customerRepository.findById(customerId)).thenReturn(Optional.empty());
         ResourceNotFoundException exception = assertThrows(ResourceNotFoundException.class,()->ticketService.createTicket(request));
         assertEquals("Customer not exist with id " +customerId,exception.getMessage());

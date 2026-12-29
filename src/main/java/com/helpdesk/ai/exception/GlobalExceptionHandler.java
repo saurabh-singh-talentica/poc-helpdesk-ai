@@ -8,6 +8,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -35,6 +37,20 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleBadRequestException(BadRequestException exception){
         return ProblemDetail.forStatusAndDetail(
                 HttpStatus.BAD_REQUEST,exception.getMessage()
+        );
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ProblemDetail handleBadCredentials(BadCredentialsException exception) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "Invalid email or password."
+        );
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ProblemDetail handleDisabledAccount(DisabledException exception) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "This account is disabled."
         );
     }
 

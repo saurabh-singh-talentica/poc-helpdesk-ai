@@ -6,6 +6,8 @@ import com.helpdesk.ai.dto.request.UpdateTicketStatusRequest;
 import com.helpdesk.ai.dto.response.PageResponse;
 import com.helpdesk.ai.dto.response.TicketHistoryResponse;
 import com.helpdesk.ai.dto.response.TicketResponse;
+import com.helpdesk.ai.security.CurrentUserService;
+import com.helpdesk.ai.security.TicketPermissions;
 import com.helpdesk.ai.service.TicketService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +17,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -29,6 +32,7 @@ import java.util.UUID;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final CurrentUserService currentUserService;
 
     /** Creates a ticket. Returns 201 with the new ticket. */
     @Operation(summary = "Create a ticket", description = "Creates a new support ticket in OPEN status for an existing customer.")
@@ -38,10 +42,11 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Customer not found")
     })
     @PostMapping
+    @PreAuthorize(TicketPermissions.CREATE)
     public ResponseEntity<TicketResponse> createTicket(@Valid @RequestBody CreateTicketRequest request){
         log.info("Create ticket request received. customer_id: {}", request.customerId());
         TicketResponse ticketResponse = this.ticketService.createTicket(request);
-        URI location = URI.create("/api/v1/tickets" + ticketResponse.id());
+        URI location = URI.create("/api/v1/tickets/" + ticketResponse.id());
         return ResponseEntity.created(location).body(ticketResponse);
     }
 
@@ -52,9 +57,12 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found")
     })
     @GetMapping("/{ticketId}")
+    @PreAuthorize(TicketPermissions.READ)
     public ResponseEntity<TicketResponse> getTicketById(@PathVariable("ticketId") UUID ticketId) {
         log.debug("Get ticket request received. ticket_id: {}", ticketId);
         TicketResponse response = this.ticketService.getTicketById(ticketId);
+        // Enforce ownership even when the response was served from Redis cache.
+        this.currentUserService.assertCanAccessTicket(ticketId, response.customerId());
         return ResponseEntity.ok(response);
     }
 //    We are modifying only the assigned agent or ticket status, not replacing the entire ticket.
@@ -68,6 +76,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Ticket status does not allow assignment or version conflict")
     })
     @PatchMapping("/{ticketId}/assign")
+    @PreAuthorize(TicketPermissions.ASSIGN)
     public ResponseEntity<TicketResponse> assignTicket(@PathVariable("ticketId") UUID ticketId, @Valid @RequestBody AssignTicketRequest request) {
         return ResponseEntity.ok(ticketService.assignTicket(ticketId, request));
     }
@@ -90,6 +99,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Invalid status transition, missing assigned agent, or version conflict")
     })
     @PatchMapping("/{ticketId}/status")
+    @PreAuthorize(TicketPermissions.WRITE)
     public ResponseEntity<TicketResponse> updateTicketStatus(@PathVariable("ticketId") UUID ticketId, @Valid @RequestBody UpdateTicketStatusRequest request) {
         // Let the service apply the change and return the updated ticket with HTTP 200.
         return ResponseEntity.ok(ticketService.updateTicketStatus(ticketId, request));
@@ -111,6 +121,7 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Ticket not found")
     })
     @GetMapping("/{ticketId}/history")
+    @PreAuthorize(TicketPermissions.READ)
     public ResponseEntity<PageResponse<TicketHistoryResponse>> getTicketHistory(@PathVariable("ticketId") UUID ticketId,
                                                                                 @RequestParam(defaultValue = "0")int page,
                                                                                 @RequestParam(defaultValue = "10")int size){

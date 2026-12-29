@@ -23,6 +23,7 @@ import com.helpdesk.ai.repository.CustomerRepository;
 import com.helpdesk.ai.repository.SupportAgentRepository;
 import com.helpdesk.ai.repository.TicketHistoryRepository;
 import com.helpdesk.ai.repository.TicketRepository;
+import com.helpdesk.ai.security.CurrentUserService;
 import com.helpdesk.ai.service.TicketService;
 import com.helpdesk.ai.utils.PaginationUtils;
 import jakarta.validation.constraints.NotNull;
@@ -52,6 +53,7 @@ public class TicketServiceImpl implements TicketService {
     private final TicketHistoryRepository ticketHistoryRepository;
     private final TicketMapper mapper;
     private final TicketHistoryMapper ticketHistoryMapper;
+    private final CurrentUserService currentUserService;
 
     /**
      * Creates a ticket for an existing customer and records a "created" history entry.
@@ -62,10 +64,16 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public TicketResponse createTicket(CreateTicketRequest request) {
         log.info("Creating ticket. customer_id: {}", request.customerId());
-        final Customer customer = this.customerRepository.findById(request.customerId())
-                .orElseThrow(() -> {
-                    log.warn("Customer is not present. customer_id: {}", request.customerId());
-                    return new ResourceNotFoundException("Customer not exist with id " + request.customerId());
+        final Customer customer = currentUserService.resolveCustomerForTicketCreation(request.customerId())
+                .orElseGet(() -> {
+                    if (request.customerId() == null) {
+                        throw new BadRequestException("Customer Id is required");
+                    }
+                    return this.customerRepository.findById(request.customerId())
+                            .orElseThrow(() -> {
+                                log.warn("Customer is not present. customer_id: {}", request.customerId());
+                                return new ResourceNotFoundException("Customer not exist with id " + request.customerId());
+                            });
                 });
         Ticket ticket = new Ticket(customer, request.subject(), request.description());
         //Here save() method will not work. In save() SQL execution may be delayed but saveAndFlush() immediately flushed pending changes.
@@ -223,11 +231,9 @@ public class TicketServiceImpl implements TicketService {
     @Transactional(readOnly = true)
     @Override
     public PageResponse<TicketHistoryResponse> getTicketHistory(UUID ticketId, int page, int size) {
-        // Fail with "not found" if the ticket does not exist, so we do not return an empty page by mistake.
-        if (!ticketRepository.existsById(ticketId)) {
-            // Tell the client this ticket id is unknown.
-            throw new ResourceNotFoundException("Ticket not found with ID: " + ticketId);
-        }
+        // Load the ticket or fail with 404, and enforce ownership for CUSTOMER callers.
+        final Ticket ticket = findTicket(ticketId);
+        currentUserService.assertCanAccessTicket(ticket);
         // Check page and size, and sort by ticket version so events are in time order.
         Pageable pageable = PaginationUtils.create(page, size, Sort.by("ticketVersion").ascending());
         // Read one page of history, convert each row to a response, and wrap it in a page response.

@@ -3,6 +3,7 @@ package com.helpdesk.ai.enums;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+// == Need to check
 @Getter
 @RequiredArgsConstructor
 public enum TicketSortBy {
