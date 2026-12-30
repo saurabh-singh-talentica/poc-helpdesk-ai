@@ -201,28 +201,49 @@ public class AuthServiceImpl implements AuthService {
         log.info("Password changed. user_id: {}", user.getId());
     }
 
+    /**
+     * Creates a 15-minute password reset token for an enabled account.
+     *
+     * @param request the email address used to find the account
+     * @return a message and, in this local demo, the raw token if one was created
+     */
     @Override
     @Transactional
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request) {
+        // Remove surrounding spaces and convert the email to lowercase.
         String normalizedEmail = request.email().strip().toLowerCase(Locale.ROOT);
+        // Look up the account even if the stored email uses different capitalization.
         var userOpt = appUserRepository.findByEmailIgnoreCase(normalizedEmail);
 
+        // Skip token creation if the account is missing or disabled.
         if (userOpt.isEmpty() || !userOpt.get().isEnabled()) {
+            // End the request without saving a reset record.
             return new ForgotPasswordResponse(
+                    // Use the same message for missing and disabled accounts.
                     "If an active account exists for this email, a password reset token has been generated.",
+                    // Leave the token field empty.
                     null
             );
         }
 
+        // Get the enabled account confirmed by the check above.
         AppUser user = userOpt.get();
+        // Generate a random secret for the user to submit with the new password.
         String rawToken = generateRawResetToken();
+        // Hash the token so we can verify it later without storing the secret.
         String tokenHash = sha256Hex(rawToken);
+        // Link the hash to this account and set the expiry to 15 minutes from now.
         PasswordResetToken resetToken = new PasswordResetToken(user, tokenHash, Instant.now().plus(RESET_TOKEN_TTL));
+        // Save the reset request in the password_reset_tokens table.
         passwordResetTokenRepository.save(resetToken);
 
+        // Log the account ID without exposing the secret token.
         log.info("Password reset token generated. user_id: {}", user.getId());
+        // Return the reset details to the caller.
         return new ForgotPasswordResponse(
+                // Tell the user how long the token is valid.
                 "Password reset token generated (valid for 15 minutes).",
+                // This local demo returns the token directly because email delivery is not configured.
                 rawToken
         );
     }
@@ -273,18 +294,42 @@ public class AuthServiceImpl implements AuthService {
                 .ifPresent(claims -> tokenBlacklistService.revoke(claims.jti(), claims.expiresAt()));
     }
 
+    /**
+     * Creates a new secret token for a password reset request.
+     * The user receives this token, and the service stores only its hash.
+     *
+     * @return a random 43-character token that can be included in a reset link
+     */
     private static String generateRawResetToken() {
+        // Reserve space for the 32 random bytes that will make up the token.
         byte[] bytes = new byte[32];
+        // Fill the array with random values that are hard to predict.
         SECURE_RANDOM.nextBytes(bytes);
+        // Convert the bytes to URL-safe Base64 text and leave off the trailing '=' padding.
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /**
+     * Calculates a SHA-256 hash that acts like a fingerprint for a reset token.
+     * The same token always gives the same hash, so the service can find the
+     * matching database record when the user submits the token.
+     *
+     * @param input the original reset token or the token submitted by the user
+     * @return the hash as 64 lowercase hexadecimal characters (0-9 and a-f)
+     * @throws IllegalStateException if the service cannot calculate the hash
+     */
     private static String sha256Hex(String input) {
+        // Try to calculate the hash and convert it to text.
         try {
+            // Ask Java for a tool that calculates SHA-256 hashes.
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            // Convert the token to UTF-8 bytes, then calculate its 32-byte hash.
             byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            // Write each byte as two hexadecimal characters for storage in the database.
             return HexFormat.of().formatHex(hash);
+        // Handle any error that occurs while creating the hash.
         } catch (Exception ex) {
+            // Stop the reset process and keep the original error as the cause.
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
