@@ -200,12 +200,31 @@ public class JwtService {
         return objectMapper.readValue(bytes, MAP_TYPE);
     }
 
+    /**
+     * Calculates the JWT signature using the application's secret key and HMAC-SHA256 (HS256).
+     * The same key and input always produce the same signature.
+     *
+     * <p>When creating a JWT, the caller Base64URL-encodes the returned bytes and appends
+     * them as the third part of the token. When validating a JWT, the caller repeats this
+     * calculation on the first two parts and compares the result with the decoded third part.
+     * This lets the application detect changes to the header or payload.
+     *
+     * @param data the Base64URL-encoded header and payload joined by a dot, as in {@code header.payload}
+     * @return the 32 raw signature bytes before Base64URL encoding
+     * @throws IllegalStateException if Java cannot initialize or calculate the signature
+     */
     private byte[] sign(String data) {
+        // Handle failures from both setting up the signing key and calculating the signature.
         try {
+            // Ask Java for a message authentication code (MAC) calculator that uses HMAC-SHA256.
             Mac mac = Mac.getInstance(HMAC_ALG);
+            // Wrap the existing secret bytes in a Java key object and give it to the calculator.
             mac.init(new SecretKeySpec(secretBytes, HMAC_ALG));
+            // Convert the input text to UTF-8 bytes, then compute and return the signature bytes.
             return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+        // Catch any exception raised while preparing or using the calculator.
         } catch (Exception ex) {
+            // Explain which operation failed and keep the original exception for debugging.
             throw new IllegalStateException("Failed to sign JWT with HmacSHA256", ex);
         }
     }
