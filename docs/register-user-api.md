@@ -24,7 +24,18 @@ flowchart TD
     O --> P{"Registered role"}
     P -->|CUSTOMER| Q["Link customer profile to AppUser and save"]
     P -->|AGENT| R["Link agent profile to AppUser and save"]
-    Q --> S["Build AuthResponse"]
+    Q --> S{"Created by an admin?"}
     R --> S
-    S --> T["201 Created · AuthResponse"]
+    S -->|Yes| T["201 Created · Temporary password, no JWT"]
+    S -->|No| U["201 Created · Customer signed in with JWT"]
 ```
+
+## First login with a temporary password
+
+When an administrator supplies a password for an agent or customer, the registration response contains `mustChangePassword: true`, null token fields and `expiresIn: 0`. The administrator stays signed in as themselves.
+
+1. The account owner signs in at `POST /api/v1/auth/login` using the temporary password.
+2. The restricted JWT grants access to `GET /api/v1/auth/me`, `POST /api/v1/auth/change-password` and `POST /api/v1/auth/logout`. Business APIs return HTTP 403.
+3. The owner submits the current password and a different new password to the change-password endpoint, then signs in again. Only the new JWT grants the account's usual role permissions.
+
+The signed `mustChangePassword` claim is required. Sessions created before this claim was introduced need a fresh login.

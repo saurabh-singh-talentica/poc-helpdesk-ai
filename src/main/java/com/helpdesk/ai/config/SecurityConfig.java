@@ -6,6 +6,7 @@ import com.helpdesk.ai.security.JwtAuthenticationFilter;
 import com.helpdesk.ai.security.JwtProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -34,6 +35,14 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
 
+    /** Run the JWT filter only inside Spring Security, after it initializes the request's security context. */
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration() {
+        var registration = new FilterRegistrationBean<>(jwtAuthenticationFilter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
@@ -54,14 +63,17 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/me",
                                 "/api/v1/auth/change-password",
-                                "/api/v1/auth/logout",
+                                "/api/v1/auth/logout"
+                        ).authenticated()
+                        // First-login tokens have no role until the user signs in with a new password.
+                        .requestMatchers(
                                 "/api/v1/tickets",
                                 "/api/v1/tickets/**",
                                 "/api/v1/customers",
                                 "/api/v1/customers/**",
                                 "/api/v1/agents",
                                 "/api/v1/agents/**"
-                        ).authenticated()
+                        ).hasAnyRole("CUSTOMER", "AGENT", "READER", "ADMIN")
                         .anyRequest().denyAll()
                 )
                 .exceptionHandling(exception -> exception

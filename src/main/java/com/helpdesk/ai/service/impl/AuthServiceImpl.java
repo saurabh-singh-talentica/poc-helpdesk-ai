@@ -66,7 +66,9 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Only CUSTOMER or AGENT roles can be registered through this endpoint.");
         }
 
-        if (targetRole == UserRole.AGENT && !isCurrentUserAdmin()) {
+        // An administrator supplies a temporary password, even for a customer account.
+        boolean createdByAdmin = isCurrentUserAdmin();
+        if (targetRole == UserRole.AGENT && !createdByAdmin) {
             log.warn("Unauthorized AGENT registration attempt rejected.");
             throw new AccessDeniedException("Only ADMIN can register a support agent.");
         }
@@ -84,7 +86,7 @@ public class AuthServiceImpl implements AuthService {
                 passwordEncoder.encode(request.password()),
                 targetRole,
                 true,
-                false
+                createdByAdmin
         );
         AppUser savedUser = appUserRepository.save(user);
 
@@ -110,12 +112,17 @@ public class AuthServiceImpl implements AuthService {
             log.info("Support agent registered. user_id: {}, agent_id: {}", savedUser.getId(), savedAgent.getId());
         }
 
+        // Confirm creation without signing the administrator in as the new user.
+        if (createdByAdmin) {
+            return new AuthResponse(null, null, 0, savedUser.getId(), savedUser.getEmail(),
+                    savedUser.getRole(), savedUser.isMustChangePassword());
+        }
         return buildAuthResponse(savedUser);
     }
 
     private boolean isCurrentUserAdmin() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
+        if (auth == null || !auth.isAuthenticated()) {
             return false;
         }
         return auth.getAuthorities().stream()
@@ -260,6 +267,10 @@ public class AuthServiceImpl implements AuthService {
         }
 
         AppUser user = resetToken.getUser();
+        // A reset must also replace a temporary password before clearing the flag.
+        if (user.isMustChangePassword() && passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("New password must be different from the current password.");
+        }
         user.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
         resetToken.markUsed();
         appUserRepository.save(user);

@@ -109,7 +109,7 @@ curl -X POST http://localhost:8080/api/v1/tickets \
   -d '{"customerId":"<customer-id>","subject":"Cannot log in","description":"Login page shows an error."}'
 ```
 
-Register an agent with an admin token. For public customer registration, set `"role":"CUSTOMER"` and omit the authorization header. Both roles require a password.
+Register an agent with an admin token. For public customer registration, set `"role":"CUSTOMER"` and omit the authorization header. Both roles require a password. Passwords assigned by an authenticated admin are temporary. The account owner must [change the password on first login](docs/register-user-api.md#first-login-with-a-temporary-password) and sign in again to access business APIs.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/auth/register \

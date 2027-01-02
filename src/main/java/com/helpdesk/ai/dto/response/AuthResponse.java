@@ -4,7 +4,10 @@ import com.helpdesk.ai.enums.UserRole;
 
 import java.util.UUID;
 
-/** JWT access token response returned on successful login or registration. */
+/**
+ * Account details and login credentials. For admin-created accounts, registration
+ * returns null accessToken and tokenType with expiresIn set to zero.
+ */
 public record AuthResponse(
         String accessToken,
         String tokenType,

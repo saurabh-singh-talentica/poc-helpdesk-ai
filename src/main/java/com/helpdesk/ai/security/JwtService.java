@@ -52,6 +52,7 @@ public class JwtService {
      *   <li>{@code sub} - user email</li>
      *   <li>{@code uid} - user UUID</li>
      *   <li>{@code role} - user role name (e.g. {@code CUSTOMER}, {@code AGENT}, {@code ADMIN})</li>
+     *   <li>{@code mustChangePassword} - whether this login is restricted to account management</li>
      *   <li>{@code iss} - configured token issuer</li>
      *   <li>{@code jti} - unique token ID used for logout revocation</li>
      *   <li>{@code iat} / {@code exp} - issued-at and expiration timestamps (epoch seconds)</li>
@@ -70,6 +71,7 @@ public class JwtService {
         payload.put("sub", user.getEmail());
         payload.put("uid", user.getId().toString());
         payload.put("role", user.getRole().name());
+        payload.put("mustChangePassword", user.isMustChangePassword());
         payload.put("iss", properties.issuer());
         payload.put("jti", UUID.randomUUID().toString());
         payload.put("iat", now.getEpochSecond());
@@ -156,6 +158,10 @@ public class JwtService {
             String uid = asString(payload.get("uid"));
             // The role describes the user's access level when the token was issued.
             String roleStr = asString(payload.get("role"));
+            // Older tokens cannot prove that the user signed in with a permanent password.
+            if (!(payload.get("mustChangePassword") instanceof Boolean mustChangePassword)) {
+                return Optional.empty();
+            }
             // The token ID identifies this particular token so logout can cancel it.
             String jti = asString(payload.get("jti"));
             // Check whether any required detail is missing or was not supplied as text.
@@ -172,6 +178,7 @@ public class JwtService {
                     email,
                     // Match the role name to one of the roles defined by the application.
                     UserRole.valueOf(roleStr),
+                    mustChangePassword,
                     // Include the token ID for the separate logout check.
                     jti,
                     // Include the time after which this token can no longer be used.
@@ -245,6 +252,7 @@ public class JwtService {
             UUID userId,
             String email,
             UserRole role,
+            boolean mustChangePassword,
             String jti,
             Instant expiresAt
     ) {}

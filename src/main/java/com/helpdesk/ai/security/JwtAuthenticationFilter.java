@@ -77,8 +77,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .filter(claims -> !tokenBlacklistService.isRevoked(claims.jti()))
                     // Only accepted claims can establish an authenticated caller.
                     .ifPresent(claims -> {
-                        // Convert a role such as ADMIN to ROLE_ADMIN for Spring's hasRole checks.
-                        var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + claims.role().name()));
+                        // A temporary password proves identity but grants no business role.
+                        // This token stays restricted even after the user changes the password.
+                        List<SimpleGrantedAuthority> authorities = claims.mustChangePassword()
+                                ? List.of()
+                                : List.of(new SimpleGrantedAuthority("ROLE_" + claims.role().name()));
                         // The three-argument constructor marks the caller as authenticated.
                         var authentication = new UsernamePasswordAuthenticationToken(
                                 // Use the JWT subject as the principal returned by getName().

@@ -31,7 +31,8 @@ public class AuthController {
     @Operation(
             summary = "Register a customer or support agent",
             description = "Role is required. CUSTOMER registration is public. "
-                    + "Registering with role=AGENT requires an ADMIN Bearer token and saves to the support_agents table."
+                    + "Only an ADMIN can register an AGENT. Accounts created by an ADMIN receive a temporary "
+                    + "password and must change it on first login. No access token is issued to the ADMIN."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "User registered"),
@@ -44,7 +45,9 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 
-    @Operation(summary = "Login", description = "Authenticates a customer, support agent, reader, or admin against the database and returns a signed HS256 JWT access token.")
+    @Operation(summary = "Login", description = "Returns a signed JWT. When mustChangePassword is true, "
+            + "the token only grants access to /me, /change-password and /logout under /api/v1/auth. "
+            + "Sign in again after changing the password.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Authenticated"),
             @ApiResponse(responseCode = "400", description = "Validation error"),
