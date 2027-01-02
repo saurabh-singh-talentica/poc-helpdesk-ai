@@ -94,6 +94,20 @@ Base path: `/api/v1`
 | `GET` | `/agents?page=0&size=10` | List active agents (size 1 to 100) |
 | `POST` | `/tickets` | Create a ticket |
 | `GET` | `/tickets/{ticketId}` | Get a ticket by id |
+| `PATCH` | `/tickets/{ticketId}/status` | Change status with the current version and mandatory remarks (AGENT or ADMIN) |
+| `GET` | `/tickets/{ticketId}/history` | Read the ticket's events and remarks |
+
+For example, to start work on an assigned, open ticket at version 1, send this JSON to `PATCH /api/v1/tickets/{ticketId}/status`.
+
+```json
+{
+  "status": "IN_PROGRESS",
+  "version": 1,
+  "remarks": "I reproduced the login error and am checking the sign-in logs."
+}
+```
+
+Missing or blank remarks return HTTP 400. Each status change saves its remarks in ticket history, visible to the customer. Repeating the current status creates no event and saves no additional remarks.
 
 A ticket needs an existing customer, and there is no customer API or seed data yet, so insert one first:
 

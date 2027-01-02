@@ -13,6 +13,7 @@ public record TicketHistoryResponse(
         TicketEventType eventType,
         TicketStatus previousStatus,
         TicketStatus newStatus,
+        String remarks,
         UUID previousAgentId,
         UUID newAgentId,
         Long ticketVersion,

@@ -39,6 +39,10 @@ public class TicketHistory {
     @Column(name = "new_status", length = 30, updatable = false)
     private TicketStatus newStatus;
 
+    /** Explanation supplied with a status change. Older events may have no remarks. */
+    @Column(name = "remarks", columnDefinition = "TEXT", updatable = false)
+    private String remarks;
+
     @Column(name = "previous_agent_id", updatable = false)
     private UUID previousAgentId;
 
@@ -90,10 +94,16 @@ public class TicketHistory {
      *
      * @param ticket the affected ticket
      * @param previousStatus the status before the change
-     * @param newStatus the status after the change
+     * @param remarks the reason for the change, visible in ticket history
      * @return ticket status change history
      */
-    public static TicketHistory statusChanged(Ticket ticket,TicketStatus previousStatus, TicketStatus newStatus){
-        return new TicketHistory(ticket,TicketEventType.STATUS_CHANGED,previousStatus,newStatus,null,null);
+    public static TicketHistory statusChanged(Ticket ticket, TicketStatus previousStatus, String remarks) {
+        if (remarks == null || remarks.isBlank()) {
+            throw new IllegalArgumentException("Remarks are required");
+        }
+        TicketHistory event = new TicketHistory(ticket, TicketEventType.STATUS_CHANGED,
+                previousStatus, ticket.getStatus(), null, null);
+        event.remarks = remarks.strip();
+        return event;
     }
 }

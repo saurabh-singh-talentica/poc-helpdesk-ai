@@ -28,6 +28,7 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<remarks.sql>V1_02012027_1136__add_ticket_history_remarks.sql</remarks.sql>
 	</properties>
 	<dependencies>
 		<!-- Log4j2 replaces default Logback; the spring-boot-starter exclusion applies to all starters -->
@@ -138,6 +139,35 @@
 	</dependencies>
 
 	<build>
+		<resources>
+			<!-- Preserve Spring Boot's filtering of application configuration files. -->
+			<resource>
+				<directory>src/main/resources</directory>
+				<filtering>true</filtering>
+				<includes>
+					<include>**/application*.yml</include>
+					<include>**/application*.yaml</include>
+					<include>**/application*.properties</include>
+				</includes>
+			</resource>
+			<resource>
+				<directory>src/main/resources</directory>
+				<excludes>
+					<exclude>**/application*.yml</exclude>
+					<exclude>**/application*.yaml</exclude>
+					<exclude>**/application*.properties</exclude>
+					<exclude>db/migration/${remarks.sql}</exclude>
+				</excludes>
+			</resource>
+			<!-- V6 owns this script. Package it outside Flyway's scan to avoid a second migration. -->
+			<resource>
+				<directory>src/main/resources/db/migration</directory>
+				<targetPath>db</targetPath>
+				<includes>
+					<include>${remarks.sql}</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 
 			<plugin>

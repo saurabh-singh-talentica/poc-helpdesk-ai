@@ -164,7 +164,7 @@ public class TicketServiceImpl implements TicketService {
      * same as the current one, nothing is changed.
      *
      * @param ticketId id of the ticket to update
-     * @param request  new status and the version the client last saw
+     * @param request  new status, expected version and required remarks
      * @return the updated ticket
      * @throws ResourceNotFoundException if the ticket does not exist
      * @throws ConflictException         if the version is old, or the status change is not allowed
@@ -194,8 +194,8 @@ public class TicketServiceImpl implements TicketService {
         ticket.changeStatus(request.status());
         // Write the change to the database now so the version number is updated.
         ticketRepository.flush();
-        // Save one history row with the old and new status.
-        ticketHistoryRepository.save(TicketHistory.statusChanged(ticket,previousStatus,request.status()));
+        // Keep the explanation with this transition, even when the status changes again.
+        ticketHistoryRepository.save(TicketHistory.statusChanged(ticket, previousStatus, request.remarks()));
         // Log the change so we can find it later.
         log.info("Ticket status changed. ticket_id:{}, from: {}, to: {}",ticketId,previousStatus,request.status());
         // Return the updated ticket.

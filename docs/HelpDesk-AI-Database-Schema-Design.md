@@ -1,6 +1,6 @@
 # HelpDesk AI database schema design
 
-PostgreSQL stores accounts, profiles, tickets and ticket history. This document covers the schema through **Flyway V5**. The [SQL migrations](../src/main/resources/db/migration/) define the database constraints. The [JPA entities](../src/main/java/com/helpdesk/ai/entity/) and [services](../src/main/java/com/helpdesk/ai/service/impl/) implement additional business rules. Hibernate validates the schema at startup with `ddl-auto: validate`.
+PostgreSQL stores accounts, profiles, tickets and ticket history. This document covers the schema through **Flyway V6**. The [SQL migrations](../src/main/resources/db/migration/) define the database constraints. The [JPA entities](../src/main/java/com/helpdesk/ai/entity/) and [services](../src/main/java/com/helpdesk/ai/service/impl/) implement additional business rules. Hibernate validates the schema at startup with `ddl-auto: validate`.
 
 ## Schema overview
 
@@ -127,6 +127,10 @@ Hibernate uses `Ticket.version` (`@Version`) to detect competing writes after a 
 
 ### Reading the audit trail
 
+Every status update request requires nonblank `remarks`. The application trims surrounding whitespace and stores the explanation in `ticket_history.remarks` alongside the old and new status. Each transition keeps its own remarks. Anyone who can read the ticket history, including the customer, can see them.
+
+Creation and assignment events do not require remarks. Older status changes can have null remarks. PostgreSQL enforces the check on new and updated rows using a `NOT VALID` constraint so the upgrade preserves existing history.
+
 Creation records `CREATED`. The first assignment records `ASSIGNED`, and subsequent agent changes record `REASSIGNED`. A `STATUS_CHANGED` event captures the previous and new status. Repeating the current assignment or status produces no new event after applicable checks pass.
 
 For example, a ticket created at version 0, assigned at version 1 and moved to `IN_PROGRESS` at version 2 has three events. The unique constraint `uk_history_ticket_version` permits at most one event per ticket version. It does not guarantee that every version has an event. V3 did not backfill creation events for existing tickets.
@@ -161,6 +165,9 @@ The ticket indexes support these query patterns. The current `searchTickets` imp
 | V3 | Adds support agents, assignment, optimistic locking, ticket history and ticket indexes. Backfills ticket `updated_at` from `created_at`. |
 | V4 | Splits `full_name` into required first and last names on both profiles, adds optional location and removes legacy `keycloak_user_id` columns if present. |
 | V5 | Creates accounts and password reset tokens, then adds optional unique account links to both profile tables. |
+| V6 | Adds `ticket_history.remarks` and requires a nonblank value for new `STATUS_CHANGED` events. |
+
+**Remarks migration.** All SQL sources live in `src/main/resources/db/migration`. Maven packages the [dated remarks script](../src/main/resources/db/migration/V1_02012027_1136__add_ticket_history_remarks.sql) one level higher under `db/` so Flyway does not discover a separate migration before V2. The [V6 Java migration](../src/main/java/db/migration/V6__add_ticket_history_remarks.java) runs it after V5 and supplies its checksum. Existing databases with V6 applied need no repair or manual SQL.
 
 **V4 data conversion.** The migration splits a trimmed name at its first space and uses an empty last name for single-word names. Each new name field allows 60 characters. Check legacy names for longer components before upgrading, since the original full name allowed 100 characters.
 

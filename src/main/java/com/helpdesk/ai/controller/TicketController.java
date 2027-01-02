@@ -84,14 +84,14 @@ public class TicketController {
     /**
      * Changes the status of a ticket, for example OPEN to IN_PROGRESS.
      *
-     * <p>The request must contain the new status and the ticket version the client last saw.
+     * <p>Each status change records the supplied remarks in ticket history.
      *
      * @param ticketId id of the ticket to update
-     * @param request  new status and expected version
+     * @param request  new status, expected version and required remarks
      * @return 200 with the updated ticket
      */
-    // PATCH is used because we change only one field, not the whole ticket.
-    @Operation(summary = "Update ticket status", description = "Transitions a ticket to a valid next status using optimistic locking (version check).")
+    @Operation(summary = "Update ticket status", description = "Supply the next status, current version and nonblank remarks. "
+            + "Remarks are visible to everyone who can read the ticket history, including the customer.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Ticket status updated"),
             @ApiResponse(responseCode = "400", description = "Validation error"),
